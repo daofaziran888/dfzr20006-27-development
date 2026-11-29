@@ -1,10 +1,17 @@
 """跨模块业务流程API端点。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Body, Query
 
 from app import business_rules as br
-from app.schemas import ActionResult
+from app.schemas import (
+    AccidentClosePayload,
+    AccidentItemPayload,
+    AccidentReopenPayload,
+    AccidentReviewPayload,
+    ActionResult,
+)
+from app.services import accident_reopen as reopen_service
 from app.store import store
 
 router = APIRouter(prefix="/api/cross", tags=["跨模块流程"])
@@ -93,6 +100,124 @@ def equip_to_supply(inspect_id: int) -> dict:
 def accident_to_hazard(accident_id: int) -> dict:
     """事故上报后自动创建隐患整改。"""
     return br.accident_to_hazard(accident_id)
+
+
+# ---- Flow 11: 事故重开 → 隐患整改 / 整改验收 ----
+
+@router.get("/accident-reopen/{accident_id}")
+def accident_reopen_status(accident_id: int) -> dict:
+    """读取事故重开回执和各原因真实待处理状态。"""
+    return br.reopen_receipt_for_accident(accident_id)
+
+
+@router.post("/accident-reopen/{accident_id}")
+def accident_reopen(accident_id: int, payload: AccidentReopenPayload | None = None) -> dict:
+    """对已撤回事故办理事故重开，出具带理由的整改复开回执。"""
+    payload = payload or AccidentReopenPayload()
+    return reopen_service.reopen_accident(
+        accident_id,
+        reason=payload.reason or payload.理由 or payload.remark or "",
+        operator=payload.operator,
+        new_reasons=payload.new_reasons,
+        old_items=payload.old_items,
+        request_id=payload.request_id,
+    )
+
+
+@router.post("/accident-reopen/{accident_id}/approve")
+def accident_reopen_approve(accident_id: int,
+                            payload: AccidentReviewPayload | None = None) -> dict:
+    """复核通过：回执生效，事故进入已重开，原因待办保持真实状态。"""
+    payload = payload or AccidentReviewPayload()
+    return reopen_service.approve_reopen(
+        accident_id,
+        receipt_id=payload.receipt_id,
+        conclusion=payload.conclusion,
+        operator=payload.operator,
+    )
+
+
+@router.post("/accident-reopen/{accident_id}/return")
+def accident_reopen_return(accident_id: int,
+                           payload: AccidentReviewPayload | None = None) -> dict:
+    """退回重开回执：事故停在原复核环节，退回者可按实际状态续办。"""
+    payload = payload or AccidentReviewPayload()
+    return reopen_service.return_reopen(
+        accident_id,
+        reason=payload.reason or payload.remark or "",
+        operator=payload.operator,
+    )
+
+
+@router.post("/accident-reopen/{accident_id}/close")
+def accident_close(accident_id: int,
+                   payload: AccidentClosePayload | None = None) -> dict:
+    """事故结案；与重开互斥，有待排查原因时拒绝并按实际状态续办。"""
+    payload = payload or AccidentClosePayload()
+    return reopen_service.close_accident(
+        accident_id,
+        reason=payload.reason or payload.remark or "",
+        operator=payload.operator,
+    )
+
+
+@router.get("/accident-reopen/{accident_id}/receipts")
+def accident_reopen_receipts(accident_id: int) -> dict:
+    """事故的全部整改复开回执。"""
+    return reopen_service.receipt_for_accident(accident_id)
+
+
+@router.get("/accident-reopen/{accident_id}/resume")
+def accident_reopen_resume(accident_id: int) -> dict:
+    """按事故实际状态返回续办动作。"""
+    return br.resume_accident(accident_id)
+
+
+@router.post("/accident-reopen/{accident_id}/items/progress")
+def accident_item_progress(accident_id: int,
+                           payload: AccidentItemPayload | None = None) -> dict:
+    """班组从待排查的原因实际着手续办。"""
+    payload = payload or AccidentItemPayload()
+    return br.progress_accident_item(
+        accident_id,
+        item_id=payload.item_id,
+        reason=payload.reason,
+        operator=payload.operator,
+        note=payload.note,
+    )
+
+
+@router.post("/accident-reopen/{accident_id}/items/verify")
+def accident_item_verify(accident_id: int,
+                         payload: AccidentItemPayload | None = None) -> dict:
+    """办理仍未核验的一项原因；已核验的原因不重复办理、不回退。"""
+    payload = payload or AccidentItemPayload()
+    return br.verify_accident_item(
+        accident_id,
+        item_id=payload.item_id,
+        reason=payload.reason,
+        conclusion=payload.conclusion,
+        verify_id=payload.verify_id,
+        operator=payload.operator,
+    )
+
+
+@router.get("/accident-reopen/{accident_id}/reconcile")
+def accident_reopen_reconcile(accident_id: int) -> dict:
+    """隐患整改核对复开回执与验收，复开结论回写到事故待办。"""
+    return br.reconcile_accident_reopen(accident_id)
+
+
+@router.get("/hazard-reopen/{hazard_id}")
+def hazard_reopen(hazard_id: int) -> dict:
+    """隐患整改视角核对整改复开回执与验收。"""
+    return br.accident_reopen_for_hazard(hazard_id)
+
+
+@router.get("/accident-reopen-receipts")
+def accident_reopen_all_receipts() -> dict:
+    """全部整改复开回执清单。"""
+    return reopen_service.list_receipts()
 
 
 @router.get("/closure-prerequisites")

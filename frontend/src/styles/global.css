@@ -38,6 +38,18 @@ body { margin: 0; background: #f6f8fb; color: #1f2937; }
 .create-field { display: block; margin-bottom: 10px; }
 .create-field span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
 .create-field input { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+.create-field textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-family: inherit; }
+/* 事故重开 / 整改复开回执 */
+.reopen-panel { margin-top: 16px; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+.reopen-head h3 { margin: 0; }
+.reopen-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+.reopen-summary { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; }
+.reopen-receipt { font-size: 13px; color: #1f2937; background: #f1f5f9; border-radius: 6px; padding: 6px 10px; }
+.reopen-items { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.reopen-items li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+.reopen-items .tag { background: #e0edff; color: #1f6feb; border-radius: 4px; padding: 1px 6px; font-size: 11px; }
+.reopen-items .muted { color: var(--muted); }
+.link:disabled { color: #94a3b8; cursor: not-allowed; }
 /* DAG 拓扑图 */
 .dag-wrap { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: #fff; min-height: 320px; user-select: none; }
 .dag-svg { width: 100%; height: 100%; }

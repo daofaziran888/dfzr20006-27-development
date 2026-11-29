@@ -29,12 +29,110 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  values: Record<string, unknown> = {},
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, ...values }),
   })
   return await response.json()
+}
+
+export type ReopenItem = {
+  id: number
+  reason: string
+  原因?: string
+  source: string
+  status: string
+  pending: boolean
+  verified: boolean
+  hazard_id?: number | null
+  verify_id?: number | null
+  conclusion?: string
+}
+
+export type ReopenReceipt = {
+  id: number
+  receipt_no: string
+  status: string
+  reason: string
+  conclusion?: string
+  return_reason?: string
+  operator?: string
+  created_at?: string
+}
+
+export type AccidentReopenSnapshot = {
+  ok: boolean
+  accident_id: number
+  status: string
+  reopen_initiated: boolean
+  reopened: boolean
+  receipt: ReopenReceipt | null
+  receipts: ReopenReceipt[]
+  reasons: ReopenItem[]
+  pending_reasons: string[]
+  verified_reasons: string[]
+  unverified_items: ReopenItem[]
+  all_verified: boolean
+  allowed_actions: string[]
+  conclusion?: string
+  issues?: string[]
+  message?: string
+}
+
+export async function loadAccidentReopen(accidentId: number): Promise<AccidentReopenSnapshot> {
+  const response = await request(`/api/cross/accident-reopen/${accidentId}`)
+  if (!response.ok) throw new Error('事故重开状态读取失败')
+  return await response.json()
+}
+
+export async function reconcileAccident(accidentId: number): Promise<AccidentReopenSnapshot> {
+  const response = await request(`/api/cross/accident-reopen/${accidentId}/reconcile`)
+  if (!response.ok) throw new Error('事故重开核对失败')
+  return await response.json()
+}
+
+export async function loadReceipts(): Promise<{ items: ReopenReceipt[]; total: number }> {
+  const response = await request('/api/cross/accident-reopen-receipts')
+  if (!response.ok) throw new Error('整改复开回执读取失败')
+  return await response.json()
+}
+
+export async function loadHazardReopen(hazardId: number): Promise<Record<string, unknown>> {
+  const response = await request(`/api/cross/hazard-reopen/${hazardId}`)
+  if (!response.ok) throw new Error('隐患复开核对失败')
+  return await response.json()
+}
+
+export async function progressReopenItem(
+  accidentId: number,
+  itemId: number,
+  reason: string,
+): Promise<ReopenItemResult> {
+  const response = await request(`/api/cross/accident-reopen/${accidentId}/items/progress`, {
+    method: 'POST',
+    body: JSON.stringify({ item_id: itemId, reason, operator: '班组' }),
+  })
+  return await response.json()
+}
+
+export async function verifyReopenItem(
+  accidentId: number,
+  itemId: number,
+  reason: string,
+): Promise<ReopenItemResult> {
+  const response = await request(`/api/cross/accident-reopen/${accidentId}/items/verify`, {
+    method: 'POST',
+    body: JSON.stringify({ item_id: itemId, reason, operator: '值班员' }),
+  })
+  return await response.json()
+}
+
+export type ReopenItemResult = {
+  ok: boolean
+  message: string
+  item?: ReopenItem
 }
 
 export async function downloadEntries(

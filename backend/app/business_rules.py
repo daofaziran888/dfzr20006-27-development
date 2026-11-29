@@ -296,12 +296,24 @@ def equip_inspect_to_supply(inspect_id: int) -> dict[str, Any]:
 # ===========================================================================
 
 def accident_to_hazard(accident_id: int) -> dict[str, Any]:
-    """事故上报后自动创建相关隐患整改项。"""
+    """事故上报后自动创建相关隐患整改项。
+
+    同一事故只建一条联动隐患；重开和重试复用原隐患，不按相同原因重复发待办。
+    """
     acc = store.find("accident_log", accident_id)
     if acc is None:
         return {"ok": False, "message": f"事故记录 {accident_id} 不存在"}
-    if acc.get("status") != "已确认":
+    if acc.get("status") not in ("已确认", "复核中", "已重开"):
         return {"ok": False, "message": "事故记录未确认"}
+
+    for row in store.rows("hazard_rectify"):
+        if int(row.get("source_accident_id", 0) or 0) == accident_id:
+            return {
+                "ok": True,
+                "reused": True,
+                "message": f"事故 {accident_id} 已联动隐患整改 {row.get('id')}，不重复生成",
+                "hazard": row,
+            }
 
     hazards = store.rows("hazard_rectify")
     new_id = max((int(row.get("id", 0)) for row in hazards), default=0) + 1
@@ -335,7 +347,7 @@ def check_closure_prerequisites() -> dict[str, Any]:
     # 2) 检查是否有未处理事故
     open_accidents = [
         row for row in store.rows("accident_log")
-        if row.get("status") not in ("已确认", "已撤回")
+        if row.get("status") not in ("已确认", "已撤回", "已结案")
     ]
 
     # 3) 环评记录是否全部达标
@@ -512,6 +524,61 @@ def get_rectify_overview() -> dict[str, Any]:
         "completed": done,
         "overdue": len(overdue),
     }
+
+
+# ===========================================================================
+# Cross-module flow 11: 事故重开 ↔ 隐患整改 / 整改验收
+# ===========================================================================
+
+def reopen_receipt_for_accident(accident_id: int) -> dict[str, Any]:
+    """读取事故重开回执和每个原因的真实待处理状态。"""
+    from app.services import accident_reopen
+    return accident_reopen.status_snapshot(accident_id)
+
+
+def accident_reopen_for_hazard(hazard_id: int) -> dict[str, Any]:
+    """隐患整改核对整改复开回执与验收，并把复开结论回写到事故待办。"""
+    from app.services import accident_reopen
+    return accident_reopen.receipts_for_hazard(hazard_id)
+
+
+def reconcile_accident_reopen(accident_id: int) -> dict[str, Any]:
+    """核对事故是否成功重开、旧排查是否已核验、哪些原因仍待处理。"""
+    from app.services import accident_reopen
+    return accident_reopen.reconcile(accident_id)
+
+
+def verify_accident_item(accident_id: int, *, item_id: int | None = None,
+                         reason: str = "", conclusion: str = "",
+                         verify_id: int | None = None,
+                         operator: str = "值班员") -> dict[str, Any]:
+    """办理（核验）事故重开下的一项原因待办，已核验项不回退。"""
+    from app.services import accident_reopen
+    result = accident_reopen.verify_item(
+        accident_id, item_id=item_id, reason=reason or None,
+        conclusion=conclusion or "排查完成，验收合格",
+        verify_id=verify_id, operator=operator,
+    )
+    if result.get("ok"):
+        result["reconciled"] = accident_reopen.reconcile(accident_id)
+    return result
+
+
+def progress_accident_item(accident_id: int, *, item_id: int | None = None,
+                           reason: str = "", operator: str = "班组",
+                           note: str = "") -> dict[str, Any]:
+    """班组从待排查的原因实际着手续办。"""
+    from app.services import accident_reopen
+    return accident_reopen.progress_item(
+        accident_id, item_id=item_id, reason=reason or None,
+        operator=operator, note=note,
+    )
+
+
+def resume_accident(accident_id: int) -> dict[str, Any]:
+    """退回/冲突方按事故实际状态续办。"""
+    from app.services import accident_reopen
+    return accident_reopen.resume(accident_id)
 
 
 # ===========================================================================

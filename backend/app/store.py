@@ -8,6 +8,14 @@ from typing import Any
 
 from app.seed import SEED_ROWS
 
+# 事故重开的回执、原因待办和流转事件是事故上报的从属台账，
+# 不是用户可单独进入的业务模块，因此在模块枚举里排除，保持 18 个业务模块不变。
+AUXILIARY_TABLES = {
+    "accident_reopen_receipt",
+    "accident_reopen_item",
+    "accident_reopen_event",
+}
+
 
 class Store:
     def __init__(self) -> None:
@@ -16,6 +24,10 @@ class Store:
         }
 
     def module_names(self) -> list[str]:
+        return sorted(name for name in self._tables if name not in AUXILIARY_TABLES)
+
+    def table_names(self) -> list[str]:
+        """包含从属台账在内的全部表名，调试和测试使用。"""
         return sorted(self._tables)
 
     def rows(self, module: str) -> list[dict[str, Any]]:

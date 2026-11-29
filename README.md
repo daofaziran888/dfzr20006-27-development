@@ -63,11 +63,46 @@ npm run dev
 | 演练记录 | `drill_record` | 演练活动 | 演练日期、参演人数、演练科目 |
 | 设备检测 | `equip_inspect` | 检测记录 | 设备名称、检测标准、检测结果 |
 | 班前会管理 | `foreman_shift` | 班前记录 | 当班班次、出勤人数、作业面 |
-| 事故上报 | `accident_log` | 事故记录 | 事故类型、发生时间、伤亡人数 |
-| 安全培训 | `training_safe` | 培训记录 | 培训主题、培训讲师、参训人次 |
+| 事故上报 | `accident_log` | 事故记录 | 事故类型、发生时间、伤亡人数 || 安全培训 | `training_safe` | 培训记录 | 培训主题、培训讲师、参训人次 |
 | 环境影响 | `env_impact` | 环评记录 | 影响因子、监测频率、达标状况 |
 | 闭坑审查 | `closure_audit` | 闭坑方案 | 闭坑范围、回填方案、复垦面积 |
 | 物资供应 | `supply_chain` | 物资申请 | 物资名称、规格型号、申请数量 |
+
+## 事故重开与整改复开回执
+
+已撤回事故不再只有“结案”一条路：值班员可凭新材料办理事故重开，从
+`已撤回` 进入 `复核中`，并出具带理由的整改复开回执。
+
+- **同一真实事故**：重开只改原事故记录的状态，不复制事故、不换登记编号。
+- **幂等重试**：同一 `request_id` 或同一理由指纹重试时复用原回执，不会重复生成待办。
+- **原因分项**：已经在执行的旧排查挂到回执上继续办；新材料带来的遗漏原因
+  单独形成“复开责任”，不影响旧排查的既有状态。
+- **已核验不回退**：已核验的原因不会被重开、核对或新材料改回未办。
+- **冲突与续办**：重开与结案、复核与结案并发时只有一笔命中可执行状态，
+  失败方拿到当前真实状态、可续办动作和 `resume` 入口。
+- **退回**：退回回执后事故停在原复核环节（`复核中`），退回者可补材料续办。
+- **跨模块核对**：隐患整改按隐患核对复开回执与验收，复开结论回写到事故待办。
+
+状态：`已撤回 → 复核中 → 已重开 → 已结案`，退回保持在 `复核中`。
+从属台账 `accident_reopen_receipt` / `accident_reopen_item` /
+`accident_reopen_event` 属于事故上报内部数据，不计入 18 个业务模块。
+
+主要接口：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/cross/accident-reopen/{id}` | 办理重开/补报新原因，出具回执 |
+| POST | `/api/cross/accident-reopen/{id}/approve` | 复核通过，回执生效 |
+| POST | `/api/cross/accident-reopen/{id}/return` | 退回复核 |
+| POST | `/api/cross/accident-reopen/{id}/close` | 结案（与重开互斥） |
+| POST | `/api/cross/accident-reopen/{id}/items/progress` | 从待排查原因着手 |
+| POST | `/api/cross/accident-reopen/{id}/items/verify` | 办理仍未核验的一项 |
+| GET | `/api/cross/accident-reopen/{id}/reconcile` | 核对回执与验收并回写 |
+| GET | `/api/cross/hazard-reopen/{hazard_id}` | 隐患整改视角核对复开回执 |
+
+通用动作接口也支持上述流转：`POST /api/accident_log/{id}/actions`，动作名为
+`事故重开`、`复核通过`、`退回复核`、`结案`，请求体可带 `reason`、
+`new_reasons`、`request_id` 等参数。
 
 ## 约定
 
